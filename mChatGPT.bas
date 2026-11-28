@@ -1,29 +1,40 @@
 Option Explicit
 
 '#################################################################################
-'##  Title:   ChatGPT Completions using OpenAI API
+'##  Title:   ChatGPT Chat Completions using OpenAI API
 '##  Author:  Sven from CodingIsFun
 '##  Website: https://pythonandvba.com
 '##  YouTube: https://youtube.com/@codingisfun
 '##
-'##  Description: This VBA script uses the OpenAI API endpoint "completions" to generate
+'##  Updated: November 2026 (text-davinci-003 and the "completions" endpoint were shut down
+'##           by OpenAI, so the script now uses the "chat/completions" endpoint)
+'##
+'##  Description: This VBA script uses the OpenAI API endpoint "chat/completions" to generate
 '##               a text completion based on the selected cell and displays the result in a
 '##               worksheet called OUTPUT_WORKSHEET. If the worksheet does not exist, it will be
 '##               created. The API key is required to use the API, and it should be added as a
 '##               constant at the top of the script.
-'##               To get an API key, sign up for an OpenAI API key at https://openai.com/api/
+'##               To get an API key, sign up at https://platform.openai.com/api-keys
 '#################################################################################
 
 '=====================================================
-' GET YOUR API KEY: https://openai.com/api/
+' GET YOUR API KEY: https://platform.openai.com/api-keys
 Const API_KEY As String = "<API_KEY>"
 '=====================================================
 
 ' Constants for API endpoint and request properties
-Const API_ENDPOINT As String = "https://api.openai.com/v1/completions"
-Const MODEL As String = "text-davinci-003"
-Const MAX_TOKENS As String = "1024"
-Const TEMPERATURE As String = "0.5"
+Const API_ENDPOINT As String = "https://api.openai.com/v1/chat/completions"
+
+' MODEL: change this line to use another OpenAI model.
+' List of current models: https://developers.openai.com/api/docs/models
+Const MODEL As String = "gpt-6-luna"
+
+' Maximum number of tokens the model may generate (this includes its internal reasoning)
+Const MAX_TOKENS As String = "4096"
+
+' Reasoning effort: "low" keeps answers fast and cheap. Other options: "medium", "high"
+' (Current GPT models no longer accept the old "temperature" setting together with reasoning.)
+Const REASONING_EFFORT As String = "low"
 
 'Output worksheet name
 Const OUTPUT_WORKSHEET As String = "Result"
@@ -86,9 +97,9 @@ Sub OpenAI_Completion()
           Dim requestBody As String
 270       requestBody = "{" & _
               """model"": """ & MODEL & """," & _
-              """prompt"": """ & prompt & """," & _
-              """max_tokens"": " & MAX_TOKENS & "," & _
-              """temperature"": " & TEMPERATURE & _
+              """messages"": [{""role"": ""user"", ""content"": """ & prompt & """}]," & _
+              """max_completion_tokens"": " & MAX_TOKENS & "," & _
+              """reasoning_effort"": """ & REASONING_EFFORT & """" & _
               "}"
               
           ' Open and send the HTTP request
@@ -108,6 +119,14 @@ Sub OpenAI_Completion()
               'Get the completion and clean it up
               Dim completion As String
 360           completion = ParseResponse(response)
+
+              'Stop if the response contains no text (for example, when MAX_TOKENS is too low)
+361           If completion = "" Then
+362               MsgBox "The request worked, but the response contains no text." & vbCrLf & vbCrLf & response, vbExclamation, "Empty Response"
+363               Application.StatusBar = False
+364               Application.screenupdating = True
+365               Exit Sub
+366           End If
               
               'Split the completion into lines
               Dim lines As Variant
@@ -153,23 +172,50 @@ Function WorksheetExists(worksheetName As String) As Boolean
 580       WorksheetExists = (Not (Sheets(worksheetName) Is Nothing))
 590       On Error GoTo 0
 End Function
-' Helper function to parse the reponse text
+' Helper function to parse the response text
+' Returns the text of the first answer (choices > message > content).
+' Escaped characters such as \n and \" are kept and handled later in the macro.
 Function ParseResponse(ByVal response As String) As String
 600       On Error Resume Next
-          Dim startIndex As Long
-610       startIndex = InStr(response, """text"":""") + 8
-          Dim endIndex As Long
-620       endIndex = InStr(response, """index"":") - 2
-630       ParseResponse = Mid(response, startIndex, endIndex - startIndex)
-640       On Error GoTo 0
+          Dim pos As Long
+          Dim ch As String
+          ' Find the "content" field of the answer
+605       pos = InStr(response, """content"":")
+610       If pos = 0 Then Exit Function
+615       pos = pos + Len("""content"":")
+          ' Skip spaces and line breaks after the colon
+620       Do While pos <= Len(response) And InStr(" " & vbTab & vbCr & vbLf, Mid(response, pos, 1)) > 0
+625           pos = pos + 1
+630       Loop
+          ' The content must be text (it is null if the model refused to answer)
+635       If Mid(response, pos, 1) <> """" Then Exit Function
+640       pos = pos + 1
+          ' Read until the closing quote. A backslash escapes the next character (\" or \n)
+645       Do While pos <= Len(response)
+650           ch = Mid(response, pos, 1)
+655           If ch = "\" Then
+660               ParseResponse = ParseResponse & Mid(response, pos, 2)
+665               pos = pos + 2
+670           ElseIf ch = """" Then
+675               Exit Do
+680           Else
+685               ParseResponse = ParseResponse & ch
+690               pos = pos + 1
+695           End If
+698       Loop
+699       On Error GoTo 0
 End Function
 ' Helper function to clean text
 Function CleanJSONString(inputStr As String) As String
 650       On Error Resume Next
-          ' Remove line breaks
-660       CleanJSONString = Replace(inputStr, vbCrLf, "")
+          ' Escape backslashes so they do not break the JSON payload
+655       CleanJSONString = Replace(inputStr, "\", "\\")
+
+          ' Remove line breaks and tabs
+660       CleanJSONString = Replace(CleanJSONString, vbCrLf, "")
 670       CleanJSONString = Replace(CleanJSONString, vbCr, "")
 680       CleanJSONString = Replace(CleanJSONString, vbLf, "")
+685       CleanJSONString = Replace(CleanJSONString, vbTab, " ")
 
           ' Replace all double quotes with single quotes
 690       CleanJSONString = Replace(CleanJSONString, """", "'")

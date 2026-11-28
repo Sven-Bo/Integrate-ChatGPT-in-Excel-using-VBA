@@ -13,6 +13,10 @@ After creating the video, I realized it would be an excellent idea to make this 
 ## ChatGPT right INSIDE Excel 🤯
 In this repo, you'll find the VBA code from the YouTube video, which demonstrates how to integrate the GPT-3 model into Microsoft Excel using custom VBA code.
 
+> **Updated November 2026:** The video uses the `text-davinci-003` model and the `completions` endpoint. OpenAI shut both down in January 2024, so the old code only returns an error now. `mChatGPT.bas` now calls the Chat Completions endpoint (`https://api.openai.com/v1/chat/completions`) with the `gpt-6-luna` model. The model name is the `MODEL` constant at the top of the module, so you can change it later ([list of current models](https://developers.openai.com/api/docs/models)). The old `TEMPERATURE` setting was replaced by `REASONING_EFFORT`, because current GPT models do not accept a temperature together with reasoning.
+>
+> If the macro in `Demo_ChatGPT.xlsm` still shows `text-davinci-003` in the VBA editor, delete that module and import the updated `mChatGPT.bas` (VBA editor > File > Import File...).
+
 ### Demo
 <img src="Demo_ChatGPT.gif" width="400" alt="Demo ChatGPT">
 
